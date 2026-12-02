@@ -2,6 +2,9 @@ from partd.file import File
 
 import shutil
 import os
+import errno
+
+import pytest
 
 
 def test_partd():
@@ -78,3 +81,24 @@ def test_del():
 def test_specify_dirname():
     with File(dir=os.getcwd()) as f:
         assert os.getcwd() in f.path
+
+
+@pytest.mark.parametrize('error', [PermissionError(errno.EACCES, 'read denied'),
+                                   OSError(errno.EIO, 'read failed')])
+def test_get_propagates_storage_errors(tmp_path, monkeypatch, error):
+    with File(tmp_path / 'store') as store:
+        store.append({'x': b'data'})
+        assert store.get('missing') == b''
+        real_open = open
+
+        def failing_open(path, mode):
+            if path == store.filename('x') and mode == 'rb':
+                raise error
+            return real_open(path, mode)
+
+        with monkeypatch.context() as patch:
+            patch.setattr('partd.file.open', failing_open, raising=False)
+            with pytest.raises(type(error), match=error.strerror):
+                store.get(['missing', 'x'])
+        # Unwinding a read error must release the store lock.
+        assert store.get('x') == b'data'

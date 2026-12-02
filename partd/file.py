@@ -53,10 +53,12 @@ class File(Interface):
             result = []
             for key in keys:
                 try:
-                    with open(self.filename(key), 'rb') as f:
-                        result.append(f.read())
-                except OSError:
+                    f = open(self.filename(key), 'rb')
+                except FileNotFoundError:
                     result.append(b'')
+                else:
+                    with f:
+                        result.append(f.read())
         finally:
             if lock:
                 self.lock.release()
