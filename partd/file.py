@@ -41,7 +41,8 @@ class File(Interface):
                 with open(fn, 'ab') as f:
                     f.write(v)
                     if fsync:
-                        os.fsync(f)
+                        f.flush()
+                        os.fsync(f.fileno())
         finally:
             if lock: self.lock.release()
 

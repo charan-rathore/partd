@@ -78,3 +78,20 @@ def test_del():
 def test_specify_dirname():
     with File(dir=os.getcwd()) as f:
         assert os.getcwd() in f.path
+
+
+def test_fsync_sees_buffered_appends(tmp_path, monkeypatch):
+    sizes_at_fsync = []
+    real_fsync = os.fsync
+
+    def observe_fsync(fd):
+        descriptor = fd if isinstance(fd, int) else fd.fileno()
+        sizes_at_fsync.append(os.fstat(descriptor).st_size)
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, 'fsync', observe_fsync)
+    with File(tmp_path / 'store') as store:
+        store.append({'x': b'first'})
+        store.append({'x': b'second'}, fsync=True)
+        assert sizes_at_fsync == [len(b'firstsecond')]
+        assert store.get('x') == b'firstsecond'
